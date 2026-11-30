@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { AlertTriangle, CheckCircle2, KeyRound, LogIn, MapPin, ShieldAlert } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, KeyRound, LogIn, LogOut, MapPin, ShieldAlert } from 'lucide-react';
 import { localDb } from '../lib/db';
 import { detectInAppBrowser, getOrCreateDeviceId } from '../lib/device';
 import type { GeoPoint } from '../lib/geo';
@@ -216,12 +216,24 @@ export function StudentCheckIn({ initialSessionId = '', initialCode = '' }: Prop
         </form>
 
         {result && (
-          <div className={`alert ${result.ok ? 'alert-success' : 'alert-danger'}`} style={{ marginTop: 14, marginBottom: 0 }}>
-            <span>
-              {result.ok ? <CheckCircle2 size={16} style={{ verticalAlign: 'middle', marginRight: 6 }} /> : <ShieldAlert size={16} style={{ verticalAlign: 'middle', marginRight: 6 }} />}
-              {result.message}
-              {result.distanceM != null && `（距離教室 ${result.distanceM} 公尺）`}
-            </span>
+          <div className={`alert ${result.ok ? 'alert-success' : 'alert-danger'}`} style={{ marginTop: 14, marginBottom: 0, flexDirection: 'column', alignItems: 'flex-start' }}>
+            <div style={{ fontWeight: 700, fontSize: '1rem' }}>
+              {result.ok ? <CheckCircle2 size={18} style={{ verticalAlign: 'middle', marginRight: 6 }} /> : <ShieldAlert size={18} style={{ verticalAlign: 'middle', marginRight: 6 }} />}
+              {result.ok && targetSession
+                ? `${targetSession.phase === 'checkout' ? '簽退成功' : '簽到成功'}！（${result.status === 'late' ? '遲到' : '準時'}）`
+                : result.message}
+            </div>
+            {result.ok && targetSession && (
+              <div style={{ fontSize: '0.85rem' }}>
+                課程：{targetSession.courseName} · 帳號：{studentEmail}
+                {result.distanceM != null && ` · 距離教室 ${result.distanceM} 公尺`}
+              </div>
+            )}
+            {result.ok && isSupabaseConfigured && authUser && (
+              <button type="button" className="btn btn-sm" onClick={() => void signOutGoogle()} style={{ marginTop: 4 }}>
+                <LogOut size={14} /> 登出東華帳號
+              </button>
+            )}
           </div>
         )}
       </div>

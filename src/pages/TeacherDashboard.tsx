@@ -3,6 +3,7 @@ import QRCode from 'qrcode';
 import {
   CheckCircle2,
   Clock,
+  Download,
   KeyRound,
   MapPin,
   Maximize2,
@@ -220,6 +221,40 @@ export function TeacherDashboard({ courses, globalSettings, online, onRefreshSyn
     if (!selectedCourse) return;
     await addUnlistedStudentToRoster(selectedCourse, sid);
     onRefreshSync();
+  };
+
+  const handleDownloadSessionCsv = () => {
+    if (!selectedCourse) return;
+    const headers = ['學號', '姓名', '狀態', '來源', '時間'];
+    const statusLabel = (s?: AttendanceRecord['status']) =>
+      s === 'present' ? '準時' : s === 'late' ? '遲到' : s === 'excused' ? '請假' : s === 'absent' ? '未到' : s === 'cancelled' ? '已取消' : '未簽到';
+    const rows = selectedCourse.roster.map((st) => {
+      if (st.dropped) return [st.sid, st.name, '退選', '-', '-'];
+      const rec = attendanceMap[st.sid];
+      return [
+        st.sid,
+        st.name,
+        statusLabel(rec?.status),
+        rec ? (rec.markedBy === 'teacher' ? '老師' : '學生掃碼') : '-',
+        rec ? new Date(rec.updatedAt).toLocaleString('zh-TW', { timeZone: 'Asia/Taipei' }) : '-',
+      ];
+    });
+    const unlistedRows = unlistedCheckins.map((u) => [
+      u.sid,
+      '(非名冊)',
+      statusLabel(u.status),
+      '學生掃碼',
+      new Date(u.updatedAt).toLocaleString('zh-TW', { timeZone: 'Asia/Taipei' }),
+    ]);
+    const csv = '\uFEFF' + [headers, ...rows, ...unlistedRows].map((r) => r.join(',')).join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    const dateStr = session?.sessionDate ?? new Date().toISOString().slice(0, 10);
+    a.download = `${selectedCourse.code}_${dateStr}_${phase}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
   };
 
   const filteredRoster = useMemo(() => {
@@ -468,6 +503,9 @@ export function TeacherDashboard({ courses, globalSettings, online, onRefreshSyn
                   <option value="excused">請假</option>
                   <option value="dropped">已退選</option>
                 </select>
+                <button className="btn btn-sm" onClick={handleDownloadSessionCsv} title="下載本次點名名單 CSV">
+                  <Download size={14} /> 下載點名 CSV
+                </button>
               </div>
             </div>
 

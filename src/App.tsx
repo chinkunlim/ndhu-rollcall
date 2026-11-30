@@ -21,7 +21,8 @@ type Tab = 'teacher' | 'settings' | 'export' | 'student';
 
 export function App() {
   const params = new URLSearchParams(window.location.search);
-  const initialView = params.get('view') === 'student' || params.has('s') ? 'student' : 'teacher';
+  const isStudentMode = params.get('view') === 'student' || params.has('s');
+  const initialView: Tab = isStudentMode ? 'student' : 'teacher';
 
   const [tab, setTab] = useState<Tab>(initialView);
   const [courses, setCourses] = useState<Course[]>([]);
@@ -91,22 +92,26 @@ export function App() {
         </div>
 
         <nav className="nav-tabs">
-          <button className={`nav-btn ${tab === 'teacher' ? 'active' : ''}`} onClick={() => setTab('teacher')}>
-            <QrCode size={15} /> 老師點名台
-          </button>
-          <button className={`nav-btn ${tab === 'settings' ? 'active' : ''}`} onClick={() => setTab('settings')}>
-            <Settings size={15} /> 整合設定與名冊
-          </button>
-          <button className={`nav-btn ${tab === 'export' ? 'active' : ''}`} onClick={() => setTab('export')}>
-            <FileSpreadsheet size={15} /> 匯出成績表
-          </button>
-          <button className={`nav-btn ${tab === 'student' ? 'active' : ''}`} onClick={() => setTab('student')}>
-            <Smartphone size={15} /> 學生簽到頁
-          </button>
+          {!isStudentMode && (
+            <>
+              <button className={`nav-btn ${tab === 'teacher' ? 'active' : ''}`} onClick={() => setTab('teacher')}>
+                <QrCode size={15} /> 老師點名台
+              </button>
+              <button className={`nav-btn ${tab === 'settings' ? 'active' : ''}`} onClick={() => setTab('settings')}>
+                <Settings size={15} /> 整合設定與名冊
+              </button>
+              <button className={`nav-btn ${tab === 'export' ? 'active' : ''}`} onClick={() => setTab('export')}>
+                <FileSpreadsheet size={15} /> 匯出成績表
+              </button>
+              <button className={`nav-btn ${tab === 'student' ? 'active' : ''}`} onClick={() => setTab('student')}>
+                <Smartphone size={15} /> 學生簽到頁
+              </button>
+            </>
+          )}
           {isSupabaseConfigured && (
             authUser ? (
               <button className="btn btn-sm" onClick={() => void signOutGoogle()} title={`已登入 ${authUser.email}`}>
-                <LogOut size={14} /> {authUser.email.split('@')[0]}
+                <LogOut size={14} /> 登出 ({authUser.email.split('@')[0]})
               </button>
             ) : (
               <button className="btn btn-sm btn-primary" onClick={() => void signInWithNdhuGoogle()}>
