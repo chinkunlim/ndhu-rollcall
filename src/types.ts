@@ -17,6 +17,7 @@ export interface RollcallSettings {
   gpsRequired: boolean;
   gpsRadiusM: number;
   deviceLockEnabled: boolean;
+  allowUnlisted: boolean;
 }
 
 export type CourseOverrides = Partial<RollcallSettings>;
@@ -32,6 +33,7 @@ export interface RosterStudent {
   sid: string;
   name: string;
   email: string;
+  dropped?: boolean;
 }
 
 export interface Course {
@@ -64,6 +66,7 @@ export interface RollcallSession {
   gpsLng: number | null;
   gpsRadiusM: number;
   deviceLockEnabled: boolean;
+  allowUnlisted: boolean;
 }
 
 export interface CheckInEvent {

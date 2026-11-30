@@ -35,6 +35,9 @@ export function ExportArchive({ courses }: Props) {
     if (!course) return;
     const headers = ['學號', '姓名', ...sessions.map((s) => `${s.sessionDate}(${s.phase})`)];
     const rows = course.roster.map((st) => {
+      if (st.dropped) {
+        return [st.sid, `${st.name}(退選)`, ...sessions.map(() => '退選')];
+      }
       const cells = sessions.map((s) => {
         const rec = records.find((r) => r.sessionId === s.id && r.sid === st.sid);
         if (!rec) return '';
@@ -87,7 +90,10 @@ export function ExportArchive({ courses }: Props) {
               {course.roster.map((st) => (
                 <tr key={st.sid}>
                   <td style={{ fontFamily: 'monospace' }}>{st.sid}</td>
-                  <td>{st.name}</td>
+                  <td>
+                    {st.name}
+                    {st.dropped && <span className="badge badge-gray" style={{ marginLeft: 6 }}>退選</span>}
+                  </td>
                   {sessions.map((s) => {
                     const rec = records.find((r) => r.sessionId === s.id && r.sid === st.sid);
                     return (

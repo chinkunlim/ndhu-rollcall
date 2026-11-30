@@ -11,7 +11,7 @@ import { localDb } from '../lib/db';
 import { generatePermissionCode } from '../lib/device';
 import { verifyGeofence, type GeoPoint } from '../lib/geo';
 import { mergeAttendanceEvents } from '../lib/merge';
-import { DEFAULT_GLOBAL_SETTINGS, resolveCourseSettings } from '../lib/settings';
+import { DEFAULT_GLOBAL_SETTINGS, resolveCourseSettings, setCourseOverride } from '../lib/settings';
 import type {
   AttendanceAction,
   AttendanceRecord,
@@ -146,6 +146,7 @@ export async function openOrResumeSession(
     gpsLng: course.gpsLng,
     gpsRadiusM: effective.gpsRadiusM,
     deviceLockEnabled: effective.deviceLockEnabled,
+    allowUnlisted: effective.allowUnlisted,
   };
 
   await localDb.sessions.put(session);
@@ -156,6 +157,59 @@ export async function closeSession(sessionId: string): Promise<void> {
   const s = await localDb.sessions.get(sessionId);
   if (!s) return;
   await localDb.sessions.put({ ...s, status: 'closed', closesAtMs: Date.now() });
+}
+
+export async function toggleCourseSessionFlag(
+  course: Course,
+  session: RollcallSession | null,
+  globalSettings: RollcallSettings,
+  field: 'gpsRequired' | 'allowUnlisted',
+  value: boolean
+): Promise<RollcallSession | null> {
+  const nextOverrides = setCourseOverride(globalSettings, course.localOverrides, field, value);
+  await localDb.courses.put({ ...course, localOverrides: nextOverrides });
+  if (session) {
+    const updated: RollcallSession = { ...session, [field]: value };
+    await localDb.sessions.put(updated);
+    return updated;
+  }
+  return null;
+}
+
+export async function updateCourseLocation(
+  course: Course,
+  session: RollcallSession | null,
+  lat: number,
+  lng: number
+): Promise<RollcallSession | null> {
+  const cleanLat = Number(lat.toFixed(6));
+  const cleanLng = Number(lng.toFixed(6));
+  await localDb.courses.put({ ...course, gpsLat: cleanLat, gpsLng: cleanLng });
+  if (session) {
+    const updated: RollcallSession = { ...session, gpsLat: cleanLat, gpsLng: cleanLng };
+    await localDb.sessions.put(updated);
+    return updated;
+  }
+  return null;
+}
+
+export async function toggleStudentDropped(course: Course, sid: string, dropped: boolean): Promise<Course> {
+  const nextRoster = course.roster.map((st) => (st.sid === sid ? { ...st, dropped } : st));
+  const updated = { ...course, roster: nextRoster };
+  await localDb.courses.put(updated);
+  return updated;
+}
+
+export async function addUnlistedStudentToRoster(course: Course, sid: string, name = ''): Promise<Course> {
+  const cleanSid = normSid(sid);
+  if (course.roster.some((st) => st.sid === cleanSid)) return course;
+  const nextRoster = [
+    ...course.roster,
+    { sid: cleanSid, name: name || cleanSid, email: `${cleanSid.toLowerCase()}@gms.ndhu.edu.tw` },
+  ];
+  const updated = { ...course, roster: nextRoster };
+  await localDb.courses.put(updated);
+  return updated;
 }
 
 export async function recordTeacherAction(
@@ -215,6 +269,8 @@ export interface StudentCheckInResult {
     | 'unauthorized_domain'
     | 'session_closed'
     | 'invalid_code'
+    | 'dropped'
+    | 'not_in_roster'
     | 'gps_required'
     | 'gps_out_of_range'
     | 'device_locked';
@@ -239,6 +295,22 @@ export async function submitStudentCheckIn(
 
   if (session.status !== 'open' || nowMs >= session.closesAtMs) {
     return { ok: false, reason: 'session_closed', message: '本場次點名已結束或尚未開放。' };
+  }
+
+  // Add/Drop enrollment check against course roster
+  const course = await localDb.courses.get(session.courseId);
+  if (course) {
+    const rosterEntry = course.roster.find((st) => normSid(st.sid) === sid);
+    if (rosterEntry?.dropped) {
+      return { ok: false, reason: 'dropped', message: '您在此課程已被標記為「退選」，無法進行點名。' };
+    }
+    if (!rosterEntry && !session.allowUnlisted) {
+      return {
+        ok: false,
+        reason: 'not_in_roster',
+        message: '您不在此課程名冊中；若為加選學生，請通知老師於點名台開啟「允許非名冊點名」。',
+      };
+    }
   }
 
   const codeCheck = await verifyRotatingCode(code, session, nowMs);

@@ -10,6 +10,7 @@ export const DEFAULT_GLOBAL_SETTINGS: RollcallSettings = {
   gpsRequired: true,
   gpsRadiusM: 100,
   deviceLockEnabled: true,
+  allowUnlisted: false,
 };
 
 /** Resolve effective settings for a course by merging Global defaults with Local overrides. */

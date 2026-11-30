@@ -216,6 +216,19 @@ export function SettingsMatrix({ courses, globalSettings, onReload }: Props) {
               <option value="off">關閉</option>
             </select>
           </label>
+
+          <label>
+            <div style={{ fontSize: '0.8rem', fontWeight: 600 }}>加選期（非名冊點名）</div>
+            <select
+              className="select"
+              style={{ width: '100%' }}
+              value={globalDraft.allowUnlisted ? 'on' : 'off'}
+              onChange={(e) => setGlobalDraft({ ...globalDraft, allowUnlisted: e.target.value === 'on' })}
+            >
+              <option value="off">僅限名冊內學生</option>
+              <option value="on">允許非名冊點名</option>
+            </select>
+          </label>
         </div>
       </div>
 

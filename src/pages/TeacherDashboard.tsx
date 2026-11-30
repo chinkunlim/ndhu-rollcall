@@ -4,23 +4,32 @@ import {
   CheckCircle2,
   Clock,
   KeyRound,
+  MapPin,
   Maximize2,
   Play,
   RefreshCw,
   Search,
   Square,
+  UserCheck,
+  UserPlus,
   Users,
+  UserX,
   WifiOff,
 } from 'lucide-react';
+import { ClassroomMap } from '../components/ClassroomMap';
 import { generateRotatingCode, windowIndex } from '../lib/crypto';
 import { localDb } from '../lib/db';
 import { autoSelectCourse, shouldAutoOpenCourse } from '../lib/schedule';
 import { resolveCourseSettings } from '../lib/settings';
 import {
+  addUnlistedStudentToRoster,
   closeSession,
   issueDevicePermission,
   openOrResumeSession,
   recordTeacherAction,
+  toggleCourseSessionFlag,
+  toggleStudentDropped,
+  updateCourseLocation,
 } from '../services/rollcallService';
 import type {
   AttendanceAction,
@@ -54,8 +63,9 @@ export function TeacherDashboard({ courses, globalSettings, online, onRefreshSyn
   const [attendanceMap, setAttendanceMap] = useState<Record<string, AttendanceRecord>>({});
   const [permission, setPermission] = useState<DevicePermission | null>(null);
   const [search, setSearch] = useState('');
-  const [filter, setFilter] = useState<'all' | 'unmarked' | 'present' | 'late' | 'excused'>('all');
+  const [filter, setFilter] = useState<'all' | 'unmarked' | 'present' | 'late' | 'excused' | 'dropped'>('all');
   const [fullscreenQr, setFullscreenQr] = useState(false);
+  const [showMap, setShowMap] = useState(false);
 
   const selectedCourse = useMemo(
     () => courses.find((c) => c.id === selectedCourseId) ?? autoMatch?.course ?? courses[0] ?? null,
@@ -184,6 +194,32 @@ export function TeacherDashboard({ courses, globalSettings, online, onRefreshSyn
     setPermission(p);
   };
 
+  const handleToggleFlag = async (field: 'gpsRequired' | 'allowUnlisted', nextVal: boolean) => {
+    if (!selectedCourse) return;
+    const updatedSession = await toggleCourseSessionFlag(selectedCourse, session, globalSettings, field, nextVal);
+    if (updatedSession) setSession(updatedSession);
+    onRefreshSync();
+  };
+
+  const handleMapLocationChange = async (lat: number, lng: number) => {
+    if (!selectedCourse) return;
+    const updatedSession = await updateCourseLocation(selectedCourse, session, lat, lng);
+    if (updatedSession) setSession(updatedSession);
+    onRefreshSync();
+  };
+
+  const handleToggleDropped = async (sid: string, dropped: boolean) => {
+    if (!selectedCourse) return;
+    await toggleStudentDropped(selectedCourse, sid, dropped);
+    onRefreshSync();
+  };
+
+  const handleAddUnlisted = async (sid: string) => {
+    if (!selectedCourse) return;
+    await addUnlistedStudentToRoster(selectedCourse, sid);
+    onRefreshSync();
+  };
+
   const filteredRoster = useMemo(() => {
     if (!selectedCourse) return [];
     const q = search.trim().toLowerCase();
@@ -191,6 +227,8 @@ export function TeacherDashboard({ courses, globalSettings, online, onRefreshSyn
       const rec = attendanceMap[st.sid];
       const matchesQ = !q || st.sid.toLowerCase().includes(q) || st.name.toLowerCase().includes(q);
       if (!matchesQ) return false;
+      if (filter === 'dropped') return Boolean(st.dropped);
+      if (st.dropped) return false;
       if (filter === 'unmarked') return !rec || rec.status === 'cancelled' || rec.status === 'absent';
       if (filter === 'present') return rec?.status === 'present';
       if (filter === 'late') return rec?.status === 'late';
@@ -199,12 +237,21 @@ export function TeacherDashboard({ courses, globalSettings, online, onRefreshSyn
     });
   }, [selectedCourse, attendanceMap, search, filter]);
 
+  const unlistedCheckins = useMemo(() => {
+    if (!selectedCourse) return [];
+    const rosterSids = new Set(selectedCourse.roster.map((r) => r.sid));
+    return Object.values(attendanceMap).filter((rec) => !rosterSids.has(rec.sid));
+  }, [selectedCourse, attendanceMap]);
+
   const stats = useMemo(() => {
-    const total = selectedCourse?.roster.length ?? 0;
+    const activeRoster = (selectedCourse?.roster ?? []).filter((s) => !s.dropped);
+    const total = activeRoster.length;
+    const activeSids = new Set(activeRoster.map((s) => s.sid));
     let present = 0;
     let late = 0;
     let excused = 0;
     Object.values(attendanceMap).forEach((r) => {
+      if (!activeSids.has(r.sid)) return;
       if (r.status === 'present') present++;
       else if (r.status === 'late') late++;
       else if (r.status === 'excused') excused++;
@@ -253,9 +300,32 @@ export function TeacherDashboard({ courses, globalSettings, online, onRefreshSyn
           <span className="badge badge-blue">
             {effectiveSettings.openMode === 'auto' ? '自動開放點名' : '手動開放點名'}
           </span>
-          <span className="badge badge-gray">
-            GPS {effectiveSettings.gpsRequired ? `${effectiveSettings.gpsRadiusM}m 圍欄` : '關閉'}
-          </span>
+
+          <button
+            type="button"
+            className={`btn btn-sm ${effectiveSettings.gpsRequired ? 'btn-primary' : ''}`}
+            onClick={() => handleToggleFlag('gpsRequired', !effectiveSettings.gpsRequired)}
+            title="點擊即時開啟或關閉本課程 GPS 圍欄"
+          >
+            <MapPin size={13} /> GPS：{effectiveSettings.gpsRequired ? `開啟 (${effectiveSettings.gpsRadiusM}m)` : '關閉'}
+          </button>
+
+          <button
+            type="button"
+            className="btn btn-sm"
+            onClick={() => setShowMap((v) => !v)}
+          >
+            {showMap ? '隱藏地圖' : '查看 / 設定地圖'}
+          </button>
+
+          <button
+            type="button"
+            className={`btn btn-sm ${effectiveSettings.allowUnlisted ? 'btn-primary' : ''}`}
+            onClick={() => handleToggleFlag('allowUnlisted', !effectiveSettings.allowUnlisted)}
+            title="加選期間可允許不在名冊內的東華學生點名"
+          >
+            <UserPlus size={13} /> 加選期（非名冊點名）：{effectiveSettings.allowUnlisted ? '允許' : '禁止'}
+          </button>
         </div>
 
         {/* Check-in / Check-out phase selector */}
@@ -281,6 +351,18 @@ export function TeacherDashboard({ courses, globalSettings, online, onRefreshSyn
             </span>
           )}
         </div>
+
+        {showMap && (
+          <div style={{ width: '100%', paddingTop: 10, borderTop: '1px solid var(--border)' }}>
+            <ClassroomMap
+              lat={selectedCourse.gpsLat}
+              lng={selectedCourse.gpsLng}
+              radiusM={effectiveSettings.gpsRadiusM}
+              enabled={effectiveSettings.gpsRequired}
+              onChangeLocation={handleMapLocationChange}
+            />
+          </div>
+        )}
       </div>
 
       <div className={fullscreenQr ? '' : 'grid-2'}>
@@ -382,6 +464,7 @@ export function TeacherDashboard({ courses, globalSettings, online, onRefreshSyn
                   <option value="present">準時</option>
                   <option value="late">遲到</option>
                   <option value="excused">請假</option>
+                  <option value="dropped">已退選</option>
                 </select>
               </div>
             </div>
@@ -401,33 +484,53 @@ export function TeacherDashboard({ courses, globalSettings, online, onRefreshSyn
                   {filteredRoster.map((st) => {
                     const rec = attendanceMap[st.sid];
                     return (
-                      <tr key={st.sid}>
+                      <tr key={st.sid} style={st.dropped ? { opacity: 0.55, background: 'var(--surface-muted)' } : undefined}>
                         <td style={{ fontFamily: 'monospace', fontWeight: 600 }}>{st.sid}</td>
-                        <td>{st.name}</td>
                         <td>
-                          {!rec && <span className="badge badge-gray">未簽到</span>}
-                          {rec?.status === 'present' && <span className="badge badge-green">準時</span>}
-                          {rec?.status === 'late' && <span className="badge badge-amber">遲到</span>}
-                          {rec?.status === 'excused' && <span className="badge badge-blue">請假</span>}
-                          {rec?.status === 'absent' && <span className="badge badge-red">未到</span>}
-                          {rec?.status === 'cancelled' && <span className="badge badge-gray">已取消</span>}
+                          {st.name}
+                          {st.dropped && <span className="badge badge-gray" style={{ marginLeft: 6 }}>已退選</span>}
+                        </td>
+                        <td>
+                          {st.dropped ? (
+                            <span className="badge badge-gray">退選</span>
+                          ) : (
+                            <>
+                              {!rec && <span className="badge badge-gray">未簽到</span>}
+                              {rec?.status === 'present' && <span className="badge badge-green">準時</span>}
+                              {rec?.status === 'late' && <span className="badge badge-amber">遲到</span>}
+                              {rec?.status === 'excused' && <span className="badge badge-blue">請假</span>}
+                              {rec?.status === 'absent' && <span className="badge badge-red">未到</span>}
+                              {rec?.status === 'cancelled' && <span className="badge badge-gray">已取消</span>}
+                            </>
+                          )}
                         </td>
                         <td style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
                           {rec ? (rec.markedBy === 'teacher' ? '老師' : '學生掃碼') : '-'}
                         </td>
                         <td>
                           <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
-                            <button className="btn btn-sm" onClick={() => handleManualMark(st.sid, 'present')}>
-                              準時
-                            </button>
-                            <button className="btn btn-sm" onClick={() => handleManualMark(st.sid, 'late')}>
-                              遲到
-                            </button>
-                            <button className="btn btn-sm" onClick={() => handleManualMark(st.sid, 'excused')}>
-                              請假
-                            </button>
-                            <button className="btn btn-sm" onClick={() => handleManualMark(st.sid, 'absent')}>
-                              未到
+                            {!st.dropped && (
+                              <>
+                                <button className="btn btn-sm" onClick={() => handleManualMark(st.sid, 'present')}>
+                                  準時
+                                </button>
+                                <button className="btn btn-sm" onClick={() => handleManualMark(st.sid, 'late')}>
+                                  遲到
+                                </button>
+                                <button className="btn btn-sm" onClick={() => handleManualMark(st.sid, 'excused')}>
+                                  請假
+                                </button>
+                                <button className="btn btn-sm" onClick={() => handleManualMark(st.sid, 'absent')}>
+                                  未到
+                                </button>
+                              </>
+                            )}
+                            <button
+                              className="btn btn-sm"
+                              onClick={() => handleToggleDropped(st.sid, !st.dropped)}
+                              title={st.dropped ? '恢復修課' : '標記為退選'}
+                            >
+                              {st.dropped ? <><UserCheck size={12} /> 恢復</> : <><UserX size={12} /> 退選</>}
                             </button>
                           </div>
                         </td>
@@ -437,6 +540,25 @@ export function TeacherDashboard({ courses, globalSettings, online, onRefreshSyn
                 </tbody>
               </table>
             </div>
+
+            {unlistedCheckins.length > 0 && (
+              <div style={{ marginTop: 16, paddingTop: 12, borderTop: '1px solid var(--border)' }}>
+                <h4 style={{ margin: '0 0 8px', display: 'flex', alignItems: 'center', gap: 6 }}>
+                  <UserPlus size={15} /> 非名冊已簽到（加選期暫存，共 {unlistedCheckins.length} 人）
+                </h4>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                  {unlistedCheckins.map((u) => (
+                    <div key={u.sid} className="badge badge-blue" style={{ padding: '4px 10px', gap: 8 }}>
+                      <span style={{ fontFamily: 'monospace' }}>{u.sid}</span>
+                      <span>({u.status === 'late' ? '遲到' : '準時'})</span>
+                      <button className="btn btn-sm" onClick={() => handleAddUnlisted(u.sid)}>
+                        + 加入正式名冊
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
         )}
       </div>
