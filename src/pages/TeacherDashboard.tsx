@@ -32,7 +32,8 @@ import {
   toggleStudentDropped,
   updateCourseLocation,
 } from '../services/rollcallService';
-import { pullAttendanceFromCloud } from '../services/cloudSync';
+import { pullAttendanceFromCloud, pushCourseAndSessionToCloud } from '../services/cloudSync';
+import { isSupabaseConfigured } from '../services/supabase';
 import type {
   AttendanceAction,
   AttendanceRecord,
@@ -68,6 +69,7 @@ export function TeacherDashboard({ courses, globalSettings, online, onRefreshSyn
   const [filter, setFilter] = useState<'all' | 'unmarked' | 'present' | 'late' | 'excused' | 'dropped'>('all');
   const [fullscreenQr, setFullscreenQr] = useState(false);
   const [showMap, setShowMap] = useState(false);
+  const [cloudError, setCloudError] = useState<string | null>(null);
 
   const selectedCourse = useMemo(
     () => courses.find((c) => c.id === selectedCourseId) ?? autoMatch?.course ?? courses[0] ?? null,
@@ -171,6 +173,10 @@ export function TeacherDashboard({ courses, globalSettings, online, onRefreshSyn
     if (!selectedCourse) return;
     const s = await openOrResumeSession(selectedCourse, phase, globalSettings);
     setSession(s);
+    if (isSupabaseConfigured) {
+      const err = await pushCourseAndSessionToCloud(selectedCourse, s);
+      setCloudError(err);
+    }
     onRefreshSync();
   };
 
@@ -308,6 +314,15 @@ export function TeacherDashboard({ courses, globalSettings, online, onRefreshSyn
             <WifiOff size={16} style={{ verticalAlign: 'middle', marginRight: 6 }} />
             <strong>本地離線模式運作中：</strong> 您仍可正常切換課程並使用 Roster List 手動點名，恢復網路後將自動無衝突同步至雲端。
           </span>
+        </div>
+      )}
+
+      {cloudError && (
+        <div className="alert alert-danger">
+          <span>
+            <strong>雲端同步提醒：</strong> {cloudError}
+          </span>
+          <button className="btn btn-sm" onClick={() => setCloudError(null)}>關閉</button>
         </div>
       )}
 

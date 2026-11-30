@@ -20,6 +20,13 @@ import type { Course, RollcallSettings } from './types';
 type Tab = 'teacher' | 'settings' | 'export' | 'student';
 
 export function App() {
+  const pendingQuery = typeof window !== 'undefined' ? window.sessionStorage.getItem('ndhu_pending_query') : null;
+  if (pendingQuery && !window.location.search.includes('s=')) {
+    window.sessionStorage.removeItem('ndhu_pending_query');
+    window.history.replaceState(null, '', window.location.pathname + pendingQuery);
+  } else if (pendingQuery && window.location.search.includes('s=')) {
+    window.sessionStorage.removeItem('ndhu_pending_query');
+  }
   const params = new URLSearchParams(window.location.search);
   const isStudentMode = params.get('view') === 'student' || params.has('s');
   const initialView: Tab = isStudentMode ? 'student' : 'teacher';

@@ -84,7 +84,7 @@ export async function fetchOpenSessionsFromCloud(sessionIdHint?: string): Promis
 
   let query = supabase
     .from('rollcall_sessions')
-    .select('*, courses(name)')
+    .select('*')
     .eq('status', 'open');
 
   if (sessionIdHint) {
@@ -94,13 +94,7 @@ export async function fetchOpenSessionsFromCloud(sessionIdHint?: string): Promis
   const { data, error } = await query;
   if (error || !data) return [];
 
-  return data.map((row: Record<string, unknown>) => {
-    const courseObj = row.courses as { name?: string } | null;
-    return mapRowToSession({
-      ...row,
-      course_name: courseObj?.name ?? '課堂點名',
-    });
-  });
+  return data.map((row: Record<string, unknown>) => mapRowToSession(row));
 }
 
 /** Pull latest attendance_records from Supabase into local IndexedDB for TeacherDashboard. */

@@ -34,6 +34,9 @@ create policy "teacher_settings_own" on public.teacher_global_settings
 create policy "teacher_courses_own" on public.courses
   for all using (auth.uid() = teacher_id and public.is_ndhu_user());
 
+create policy "ndhu_students_read_courses" on public.courses
+  for select using (public.is_ndhu_user());
+
 create policy "teacher_schedules_own" on public.course_schedules
   for all using (
     exists (

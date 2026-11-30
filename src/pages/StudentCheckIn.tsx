@@ -43,19 +43,20 @@ export function StudentCheckIn({ initialSessionId = '', initialCode = '' }: Prop
     return unsub;
   }, []);
 
+  const loadOpen = async () => {
+    const now = Date.now();
+    const [localAll, cloudAll] = await Promise.all([
+      localDb.sessions.where('status').equals('open').toArray(),
+      fetchOpenSessionsFromCloud(initialSessionId || undefined),
+    ]);
+    const mergedMap = new Map<string, RollcallSession>();
+    localAll.forEach((s) => mergedMap.set(s.id, s));
+    cloudAll.forEach((s) => mergedMap.set(s.id, s));
+    const valid = Array.from(mergedMap.values()).filter((s) => s.closesAtMs > now);
+    setOpenSessions(valid);
+  };
+
   useEffect(() => {
-    const loadOpen = async () => {
-      const now = Date.now();
-      const [localAll, cloudAll] = await Promise.all([
-        localDb.sessions.where('status').equals('open').toArray(),
-        fetchOpenSessionsFromCloud(initialSessionId || undefined),
-      ]);
-      const mergedMap = new Map<string, RollcallSession>();
-      localAll.forEach((s) => mergedMap.set(s.id, s));
-      cloudAll.forEach((s) => mergedMap.set(s.id, s));
-      const valid = Array.from(mergedMap.values()).filter((s) => s.closesAtMs > now);
-      setOpenSessions(valid);
-    };
     void loadOpen();
   }, [initialSessionId, authUser?.id]);
 
@@ -159,7 +160,11 @@ export function StudentCheckIn({ initialSessionId = '', initialCode = '' }: Prop
         </div>
 
         {/* Auto-matched Course */}
-        {targetSession ? (
+        {isSupabaseConfigured && !authUser ? (
+          <div className="alert alert-info">
+            <span>請先點擊上方按鈕使用 <strong>@gms.ndhu.edu.tw</strong> 登入，登入後將自動載入點名場次。</span>
+          </div>
+        ) : targetSession ? (
           <div className="alert alert-info">
             <span>
               自動對應課程：<strong>{targetSession.courseName}</strong>（
@@ -168,7 +173,10 @@ export function StudentCheckIn({ initialSessionId = '', initialCode = '' }: Prop
           </div>
         ) : (
           <div className="alert alert-warning">
-            <span>目前尚無開放中的課程場次，請等老師開始點名。</span>
+            <span>目前尚無開放中的課程場次，請確認老師已在電腦端登入並按下「開始點名」。</span>
+            <button type="button" className="btn btn-sm" onClick={() => void loadOpen()}>
+              重新整理
+            </button>
           </div>
         )}
 

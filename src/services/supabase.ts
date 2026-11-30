@@ -21,10 +21,14 @@ export const supabase: SupabaseClient | null = isSupabaseConfigured
  */
 export async function signInWithNdhuGoogle(): Promise<void> {
   if (!supabase) throw new Error('Supabase 尚未設定，目前為本機離線模式。');
+  // Preserve student QR query params (?view=student&s=...&k=...) across OAuth redirect
+  if (typeof window !== 'undefined' && window.location.search) {
+    window.sessionStorage.setItem('ndhu_pending_query', window.location.search);
+  }
   const { error } = await supabase.auth.signInWithOAuth({
     provider: 'google',
     options: {
-      redirectTo: window.location.origin + window.location.pathname,
+      redirectTo: window.location.origin + window.location.pathname + window.location.search,
       queryParams: {
         hd: 'gms.ndhu.edu.tw',
         prompt: 'select_account',
