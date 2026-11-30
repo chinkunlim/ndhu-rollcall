@@ -31,6 +31,7 @@ import {
   toggleStudentDropped,
   updateCourseLocation,
 } from '../services/rollcallService';
+import { pullAttendanceFromCloud } from '../services/cloudSync';
 import type {
   AttendanceAction,
   AttendanceRecord,
@@ -106,6 +107,7 @@ export function TeacherDashboard({ courses, globalSettings, online, onRefreshSyn
 
     setSession(sess ?? null);
     if (sess) {
+      await pullAttendanceFromCloud(sess.id);
       const rows = await localDb.attendance.where('sessionId').equals(sess.id).toArray();
       const map: Record<string, AttendanceRecord> = {};
       rows.forEach((r) => {

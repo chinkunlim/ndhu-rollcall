@@ -3,8 +3,15 @@ import { AlertTriangle, CheckCircle2, KeyRound, LogIn, MapPin, ShieldAlert } fro
 import { localDb } from '../lib/db';
 import { detectInAppBrowser, getOrCreateDeviceId } from '../lib/device';
 import type { GeoPoint } from '../lib/geo';
+import { fetchOpenSessionsFromCloud } from '../services/cloudSync';
 import { submitStudentCheckIn, type StudentCheckInResult } from '../services/rollcallService';
-import { isSupabaseConfigured, signInWithNdhuGoogle } from '../services/supabase';
+import {
+  getVerifiedNdhuUser,
+  isSupabaseConfigured,
+  onNdhuAuthChange,
+  signInWithNdhuGoogle,
+  signOutGoogle,
+} from '../services/supabase';
 import type { RollcallSession } from '../types';
 
 interface Props {
@@ -15,6 +22,7 @@ interface Props {
 export function StudentCheckIn({ initialSessionId = '', initialCode = '' }: Props) {
   const inApp = detectInAppBrowser(typeof navigator !== 'undefined' ? navigator.userAgent : '');
   const [studentEmail, setStudentEmail] = useState<string>('411221001@gms.ndhu.edu.tw');
+  const [authUser, setAuthUser] = useState<{ id: string; email: string } | null>(null);
   const [code, setCode] = useState<string>(initialCode);
   const [permissionCode, setPermissionCode] = useState<string>('');
   const [openSessions, setOpenSessions] = useState<RollcallSession[]>([]);
@@ -24,13 +32,32 @@ export function StudentCheckIn({ initialSessionId = '', initialCode = '' }: Prop
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
+    void getVerifiedNdhuUser().then((u) => {
+      setAuthUser(u);
+      if (u) setStudentEmail(u.email);
+    });
+    const unsub = onNdhuAuthChange((u) => {
+      setAuthUser(u);
+      if (u) setStudentEmail(u.email);
+    });
+    return unsub;
+  }, []);
+
+  useEffect(() => {
     const loadOpen = async () => {
       const now = Date.now();
-      const all = await localDb.sessions.where('status').equals('open').toArray();
-      setOpenSessions(all.filter((s) => s.closesAtMs > now));
+      const [localAll, cloudAll] = await Promise.all([
+        localDb.sessions.where('status').equals('open').toArray(),
+        fetchOpenSessionsFromCloud(initialSessionId || undefined),
+      ]);
+      const mergedMap = new Map<string, RollcallSession>();
+      localAll.forEach((s) => mergedMap.set(s.id, s));
+      cloudAll.forEach((s) => mergedMap.set(s.id, s));
+      const valid = Array.from(mergedMap.values()).filter((s) => s.closesAtMs > now);
+      setOpenSessions(valid);
     };
     void loadOpen();
-  }, []);
+  }, [initialSessionId, authUser?.id]);
 
   const requestGeo = () => {
     if (!navigator.geolocation) {
@@ -101,9 +128,20 @@ export function StudentCheckIn({ initialSessionId = '', initialCode = '' }: Prop
         {/* Google OAuth or Demo Email Switcher */}
         <div style={{ marginBottom: 14, padding: 12, background: 'var(--surface-muted)', borderRadius: 10 }}>
           {isSupabaseConfigured ? (
-            <button className="btn btn-primary" style={{ width: '100%' }} onClick={() => void signInWithNdhuGoogle()}>
-              <LogIn size={16} /> 使用東華帳號 (@gms.ndhu.edu.tw) 登入
-            </button>
+            authUser ? (
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                <span style={{ fontSize: '0.88rem', fontWeight: 600 }}>
+                  已登入東華帳號：<code>{authUser.email}</code>
+                </span>
+                <button type="button" className="btn btn-sm" onClick={() => void signOutGoogle()}>
+                  登出
+                </button>
+              </div>
+            ) : (
+              <button className="btn btn-primary" style={{ width: '100%' }} onClick={() => void signInWithNdhuGoogle()}>
+                <LogIn size={16} /> 使用東華帳號 (@gms.ndhu.edu.tw) 登入
+              </button>
+            )
           ) : (
             <div>
               <div style={{ fontSize: '0.8rem', fontWeight: 600, marginBottom: 6, color: 'var(--text-muted)' }}>

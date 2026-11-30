@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Cloud, CloudOff, FileSpreadsheet, QrCode, Settings, Smartphone } from 'lucide-react';
+import { Cloud, CloudOff, FileSpreadsheet, LogIn, LogOut, QrCode, Settings, Smartphone } from 'lucide-react';
 import { localDb } from './lib/db';
 import { DEFAULT_GLOBAL_SETTINGS } from './lib/settings';
 import { ExportArchive } from './pages/ExportArchive';
@@ -7,6 +7,13 @@ import { SettingsMatrix } from './pages/SettingsMatrix';
 import { StudentCheckIn } from './pages/StudentCheckIn';
 import { TeacherDashboard } from './pages/TeacherDashboard';
 import { ensureSeededLocalData, getGlobalSettings } from './services/rollcallService';
+import {
+  getVerifiedNdhuUser,
+  isSupabaseConfigured,
+  onNdhuAuthChange,
+  signInWithNdhuGoogle,
+  signOutGoogle,
+} from './services/supabase';
 import { syncPendingEvents } from './services/sync';
 import type { Course, RollcallSettings } from './types';
 
@@ -21,7 +28,13 @@ export function App() {
   const [globalSettings, setGlobalSettings] = useState<RollcallSettings>(DEFAULT_GLOBAL_SETTINGS);
   const [online, setOnline] = useState<boolean>(navigator.onLine);
   const [pendingCount, setPendingCount] = useState<number>(0);
+  const [authUser, setAuthUser] = useState<{ id: string; email: string } | null>(null);
   const [ready, setReady] = useState(false);
+
+  useEffect(() => {
+    void getVerifiedNdhuUser().then(setAuthUser);
+    return onNdhuAuthChange(setAuthUser);
+  }, []);
 
   const reloadAll = useCallback(async () => {
     await ensureSeededLocalData();
@@ -90,6 +103,17 @@ export function App() {
           <button className={`nav-btn ${tab === 'student' ? 'active' : ''}`} onClick={() => setTab('student')}>
             <Smartphone size={15} /> 學生簽到頁
           </button>
+          {isSupabaseConfigured && (
+            authUser ? (
+              <button className="btn btn-sm" onClick={() => void signOutGoogle()} title={`已登入 ${authUser.email}`}>
+                <LogOut size={14} /> {authUser.email.split('@')[0]}
+              </button>
+            ) : (
+              <button className="btn btn-sm btn-primary" onClick={() => void signInWithNdhuGoogle()}>
+                <LogIn size={14} /> 登入東華帳號
+              </button>
+            )
+          )}
         </nav>
       </header>
 

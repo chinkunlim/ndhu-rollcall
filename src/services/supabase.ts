@@ -49,3 +49,18 @@ export async function getVerifiedNdhuUser(): Promise<{ id: string; email: string
   }
   return { id: data.user.id, email };
 }
+
+export function onNdhuAuthChange(
+  cb: (user: { id: string; email: string } | null) => void
+): () => void {
+  if (!supabase) return () => {};
+  const { data } = supabase.auth.onAuthStateChange((_event, session) => {
+    const u = session?.user;
+    if (u && isAllowedNdhuEmail(u.email)) {
+      cb({ id: u.id, email: u.email! });
+    } else {
+      cb(null);
+    }
+  });
+  return () => data.subscription.unsubscribe();
+}

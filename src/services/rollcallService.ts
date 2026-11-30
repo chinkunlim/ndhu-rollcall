@@ -24,6 +24,7 @@ import type {
   SessionPhase,
 } from '../types';
 import { syncPendingEvents } from './sync';
+import { closeSessionInCloud, pushCourseAndSessionToCloud } from './cloudSync';
 
 function newUuid(): string {
   return crypto.randomUUID();
@@ -119,13 +120,17 @@ export async function openOrResumeSession(
   const effective = resolveCourseSettings(globalSettings, course.localOverrides);
 
   if (existing) {
-    if (existing.status === 'open') return existing;
+    if (existing.status === 'open') {
+      void pushCourseAndSessionToCloud(course, existing);
+      return existing;
+    }
     const reopened: RollcallSession = {
       ...existing,
       status: 'open',
       closesAtMs: closesAtFor(nowMs, effective.durationMin),
     };
     await localDb.sessions.put(reopened);
+    void pushCourseAndSessionToCloud(course, reopened);
     return reopened;
   }
 
@@ -150,6 +155,7 @@ export async function openOrResumeSession(
   };
 
   await localDb.sessions.put(session);
+  void pushCourseAndSessionToCloud(course, session);
   return session;
 }
 
@@ -157,6 +163,7 @@ export async function closeSession(sessionId: string): Promise<void> {
   const s = await localDb.sessions.get(sessionId);
   if (!s) return;
   await localDb.sessions.put({ ...s, status: 'closed', closesAtMs: Date.now() });
+  void closeSessionInCloud(sessionId);
 }
 
 export async function toggleCourseSessionFlag(
@@ -171,6 +178,7 @@ export async function toggleCourseSessionFlag(
   if (session) {
     const updated: RollcallSession = { ...session, [field]: value };
     await localDb.sessions.put(updated);
+    void pushCourseAndSessionToCloud(course, updated);
     return updated;
   }
   return null;
@@ -188,6 +196,7 @@ export async function updateCourseLocation(
   if (session) {
     const updated: RollcallSession = { ...session, gpsLat: cleanLat, gpsLng: cleanLng };
     await localDb.sessions.put(updated);
+    void pushCourseAndSessionToCloud(course, updated);
     return updated;
   }
   return null;
@@ -414,7 +423,7 @@ export async function submitStudentCheckIn(
   const existingRec = await localDb.attendance.get([session.id, sid]);
   const nextRec = mergeAttendanceEvents(existingRec, [ev]);
   if (nextRec) await localDb.attendance.put(nextRec);
-  void syncPendingEvents();
+  await syncPendingEvents();
 
   return {
     ok: true,
