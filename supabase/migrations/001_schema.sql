@@ -71,6 +71,7 @@ create table if not exists public.rollcall_sessions (
   gps_lng double precision,
   gps_radius_m int not null default 100,
   device_lock_enabled boolean not null default true,
+  allow_unlisted boolean not null default false,
   unique (course_id, session_date, phase)
 );
 

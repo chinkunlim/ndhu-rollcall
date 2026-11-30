@@ -63,6 +63,7 @@ export async function pushCourseAndSessionToCloud(
     gps_lng: session.gpsLng,
     gps_radius_m: session.gpsRadiusM,
     device_lock_enabled: session.deviceLockEnabled,
+    allow_unlisted: session.allowUnlisted,
   });
   if (sessErr) return sessErr.message;
   return null;
