@@ -8,6 +8,14 @@
 - **防作弊機制**：動態旋轉 HMAC 6 碼／QR Code（Token）、OpenStreetMap + Leaflet 教室地圖與 GPS 地理圍欄、單一裝置鎖定（含老師核發一次性 Permission 例外碼）。
 - **加退選與快速匯出**：支援加選期允許非名冊點名並一鍵加入正式名冊、標記退選學生，以及老師點名台即時下載 CSV。
 
+## 線上網站與資料庫設定
+- **GitHub Pages**：https://chinkunlim.github.io/ndhu-rollcall/
+- **Supabase SQL Migrations**（請依序於 SQL Editor 執行）：
+  1. `supabase/migrations/001_schema.sql`（資料表結構）
+  2. `supabase/migrations/002_rls_ndhu.sql`（`@gms.ndhu.edu.tw` 網域與權限 RLS）
+  3. `supabase/migrations/003_merge_rpc.sql`（無衝突離線事件合併 RPC）
+  4. `supabase/migrations/004_grants.sql`（`authenticated` 角色權限與 `allow_unlisted` 欄位）
+
 ## 本機開發
 ```bash
 npm install
